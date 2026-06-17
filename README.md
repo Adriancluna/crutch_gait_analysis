@@ -4,6 +4,8 @@
 
 A standard clinical fitting appointment typically takes 10–15 minutes and relies heavily on a therapist's subjective judgment. CrutchGuard replaces that with an objective, data-driven pipeline that runs from any webcam in under 2 minutes.
 
+Created May 2026 for PLTW Engineering Design & Development
+
 ---
 
 ## Table of Contents
