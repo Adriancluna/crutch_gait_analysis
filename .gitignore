@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.env
+*.env
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Models / large data
+*.pkl
+*.h5
+*.pt
+*.pth
+backend/models/*.pkl
+
+# Sessions / logs
+sessions/
+*.log
+
+# IDE
+.vscode/
+.idea/

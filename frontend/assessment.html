@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gait Assessment - CrutchGuard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+  <style>
+    /* Assessment-specific styles */
+    .camera-fullwidth {
+      width: 100%;
+      max-width: 1000px;
+      margin: 0 auto;
+      aspect-ratio: 16/10;
+      background: #1a1a2e;
+      border-radius: var(--border-radius-lg);
+      overflow: hidden;
+      position: relative;
+      border: 2px solid var(--border-color);
+    }
+
+    .camera-fullwidth img,
+    .camera-fullwidth video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .camera-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .camera-message {
+      background: rgba(0, 0, 0, 0.75);
+      color: white;
+      padding: var(--spacing-3) var(--spacing-6);
+      border-radius: var(--border-radius-full);
+      font-size: var(--font-size-lg);
+      margin-bottom: var(--spacing-4);
+    }
+
+    .visibility-checklist {
+      display: flex;
+      gap: var(--spacing-4);
+      background: rgba(0, 0, 0, 0.6);
+      padding: var(--spacing-3) var(--spacing-5);
+      border-radius: var(--border-radius);
+    }
+
+    .visibility-item {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-2);
+      color: white;
+      font-size: var(--font-size-sm);
+    }
+
+    .visibility-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+
+    .visibility-dot.visible {
+      background: #22c55e;
+    }
+
+    .calibration-progress {
+      width: 200px;
+      height: 8px;
+      background: rgba(255,255,255,0.2);
+      border-radius: var(--border-radius-full);
+      overflow: hidden;
+      margin-top: var(--spacing-4);
+    }
+
+    .calibration-progress-bar {
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.1s ease;
+    }
+
+    /* Analysis overlay */
+    .analysis-overlay {
+      position: absolute;
+      top: var(--spacing-4);
+      left: var(--spacing-4);
+      background: rgba(0, 0, 0, 0.75);
+      color: white;
+      padding: var(--spacing-4);
+      border-radius: var(--border-radius);
+      min-width: 200px;
+    }
+
+    .analysis-metric {
+      display: flex;
+      justify-content: space-between;
+      padding: var(--spacing-1) 0;
+      font-size: var(--font-size-sm);
+    }
+
+    .analysis-metric .label {
+      color: rgba(255,255,255,0.7);
+    }
+
+    .analysis-metric .value {
+      font-weight: 600;
+    }
+
+    .analysis-metric .value.good { color: #22c55e; }
+    .analysis-metric .value.warning { color: #f59e0b; }
+    .analysis-metric .value.critical { color: #ef4444; }
+    .analysis-metric .value.unknown { color: #6b7280; }
+
+    /* Settings panel */
+    .settings-panel {
+      position: absolute;
+      top: var(--spacing-4);
+      right: var(--spacing-4);
+      background: rgba(0, 0, 0, 0.75);
+      color: white;
+      padding: var(--spacing-4);
+      border-radius: var(--border-radius);
+      text-align: center;
+    }
+
+    .settings-panel h4 {
+      font-size: var(--font-size-sm);
+      margin-bottom: var(--spacing-2);
+      color: rgba(255,255,255,0.7);
+    }
+
+    .settings-value {
+      font-size: var(--font-size-xl);
+      font-weight: 600;
+      color: var(--primary-light);
+    }
+
+    .settings-cm {
+      font-size: var(--font-size-xs);
+      color: rgba(255,255,255,0.5);
+    }
+
+    /* Phase indicator */
+    .phase-indicator {
+      position: absolute;
+      bottom: var(--spacing-4);
+      left: var(--spacing-4);
+      background: rgba(0, 0, 0, 0.75);
+      color: white;
+      padding: var(--spacing-2) var(--spacing-4);
+      border-radius: var(--border-radius);
+      font-size: var(--font-size-sm);
+    }
+
+    /* Feedback panel */
+    .feedback-panel {
+      position: absolute;
+      bottom: var(--spacing-4);
+      right: var(--spacing-4);
+      background: rgba(239, 68, 68, 0.9);
+      color: white;
+      padding: var(--spacing-3) var(--spacing-4);
+      border-radius: var(--border-radius);
+      max-width: 300px;
+    }
+
+    .feedback-item {
+      font-size: var(--font-size-sm);
+      padding: var(--spacing-1) 0;
+    }
+
+    /* Trial controls */
+    .trial-controls {
+      display: flex;
+      gap: var(--spacing-4);
+      justify-content: center;
+      margin-top: var(--spacing-6);
+    }
+
+    /* Recommendation display */
+    .recommendation-display {
+      max-width: 600px;
+      margin: var(--spacing-6) auto;
+    }
+
+    .recommendation-card {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius-lg);
+      padding: var(--spacing-6);
+      text-align: center;
+      margin-bottom: var(--spacing-6);
+    }
+
+    .recommendation-title {
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+      margin-bottom: var(--spacing-4);
+    }
+
+    .recommendation-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--spacing-4);
+    }
+
+    .recommendation-item {
+      background: var(--bg-secondary);
+      padding: var(--spacing-4);
+      border-radius: var(--border-radius);
+    }
+
+    .recommendation-item .label {
+      font-size: var(--font-size-xs);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .recommendation-item .value {
+      font-size: var(--font-size-2xl);
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .recommendation-item .subvalue {
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary);
+    }
+
+    /* Step container that takes full width */
+    .step-fullwidth {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: var(--spacing-6);
+    }
+
+    /* Step 5: Feedback styles */
+    .trial-summary {
+      background: var(--bg-secondary);
+      border-radius: var(--border-radius);
+      padding: var(--spacing-4);
+      margin-bottom: var(--spacing-6);
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--spacing-3);
+    }
+
+    .summary-item {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .summary-label {
+      font-size: var(--font-size-xs);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .summary-value {
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .rating-container {
+      display: flex;
+      gap: var(--spacing-2);
+      margin-bottom: var(--spacing-2);
+    }
+
+    .rating-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: var(--border-radius);
+      border: 2px solid var(--border-color);
+      background: var(--bg-primary);
+      color: var(--text-secondary);
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .rating-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .rating-btn.selected {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+
+    .rating-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--font-size-xs);
+      color: var(--text-muted);
+    }
+
+    .issues-container {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-2);
+    }
+
+    .issue-checkbox {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-3);
+      padding: var(--spacing-3);
+      background: var(--bg-secondary);
+      border-radius: var(--border-radius);
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .issue-checkbox:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .issue-checkbox input {
+      display: none;
+    }
+
+    .issue-checkbox .checkmark {
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--border-color);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    .issue-checkbox input:checked + .checkmark {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .issue-checkbox input:checked + .checkmark::after {
+      content: '';
+      width: 6px;
+      height: 10px;
+      border: solid white;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+
+    .recommendation-result {
+      text-align: center;
+      padding: var(--spacing-4);
+    }
+
+    .success-badge, .adjust-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-2);
+      padding: var(--spacing-2) var(--spacing-4);
+      border-radius: var(--border-radius-full);
+      font-weight: 600;
+      margin-bottom: var(--spacing-3);
+    }
+
+    .success-badge {
+      background: rgba(34, 197, 94, 0.1);
+      color: #22c55e;
+    }
+
+    .success-badge svg, .adjust-badge svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .adjust-badge {
+      background: rgba(249, 115, 22, 0.1);
+      color: #f97316;
+    }
+
+    .rec-message {
+      color: var(--text-secondary);
+      margin-bottom: var(--spacing-4);
+    }
+
+    .new-settings {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--spacing-4);
+      margin-top: var(--spacing-4);
+    }
+
+    .new-setting-item {
+      background: var(--bg-secondary);
+      padding: var(--spacing-4);
+      border-radius: var(--border-radius);
+      text-align: center;
+    }
+
+    .setting-label {
+      display: block;
+      font-size: var(--font-size-xs);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: var(--spacing-1);
+    }
+
+    .setting-value {
+      display: block;
+      font-size: var(--font-size-2xl);
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .setting-change {
+      display: block;
+      font-size: var(--font-size-sm);
+      margin-top: var(--spacing-1);
+    }
+
+    .setting-change.increase {
+      color: #22c55e;
+    }
+
+    .setting-change.decrease {
+      color: #ef4444;
+    }
+
+    .setting-change.same {
+      color: var(--text-muted);
+    }
+
+    /* Body Map Section */
+    .body-map-section {
+      background: var(--bg-secondary);
+      border-radius: var(--border-radius-lg);
+      padding: var(--spacing-5);
+      margin-bottom: var(--spacing-6);
+      border: 1px solid var(--border-color);
+    }
+
+    .body-map-header {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-3);
+      margin-bottom: var(--spacing-4);
+    }
+
+    .body-map-icon {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, #2E3A7D, #1E2A5E);
+      border-radius: var(--border-radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+    }
+
+    .body-map-title {
+      font-size: var(--font-size-lg);
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 0;
+    }
+
+    .body-map-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: var(--spacing-4);
+      background: #1a1a2e;
+      border-radius: var(--border-radius);
+      margin-bottom: var(--spacing-4);
+    }
+
+    .body-map-svg {
+      width: 180px;
+      height: 280px;
+      margin-bottom: var(--spacing-4);
+    }
+
+    .body-map-legend {
+      display: flex;
+      gap: var(--spacing-4);
+      justify-content: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-2);
+      font-size: var(--font-size-xs);
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    .legend-dot.good {
+      background: #22c55e;
+    }
+
+    .legend-dot.warning {
+      background: #f59e0b;
+    }
+
+    .legend-dot.critical {
+      background: #ef4444;
+    }
+
+    /* Issues List */
+    .issues-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-3);
+    }
+
+    .issue-item {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--spacing-3);
+      padding: var(--spacing-3);
+      background: var(--bg-primary);
+      border-radius: var(--border-radius);
+      border-left: 4px solid var(--border-color);
+    }
+
+    .issue-item.critical {
+      border-left-color: #ef4444;
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .issue-item.warning {
+      border-left-color: #f59e0b;
+      background: rgba(245, 158, 11, 0.05);
+    }
+
+    .issue-item.good {
+      border-left-color: #22c55e;
+      background: rgba(34, 197, 94, 0.05);
+    }
+
+    .issue-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .issue-item.critical .issue-icon {
+      background: rgba(239, 68, 68, 0.1);
+      color: #ef4444;
+    }
+
+    .issue-item.warning .issue-icon {
+      background: rgba(245, 158, 11, 0.1);
+      color: #f59e0b;
+    }
+
+    .issue-item.good .issue-icon {
+      background: rgba(34, 197, 94, 0.1);
+      color: #22c55e;
+    }
+
+    .issue-icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .issue-content {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-1);
+    }
+
+    .issue-title {
+      font-weight: 600;
+      font-size: var(--font-size-sm);
+      color: var(--text-primary);
+    }
+
+    .issue-desc {
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Navigation -->
+    <nav class="navbar">
+      <div class="container">
+        <div class="navbar-inner">
+          <a href="index.html" class="navbar-brand">
+            <img src="images/logo-full.png" alt="CrutchGuard" class="navbar-logo-full">
+          </a>
+
+          <div class="navbar-menu">
+            <ul class="navbar-links">
+              <li><a href="index.html" class="navbar-link">Home</a></li>
+              <li><a href="assessment.html" class="navbar-link active">Assessment</a></li>
+              <li><a href="#" class="navbar-link">History</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Assessment Header with 4 Steps -->
+    <header class="assessment-header">
+      <div class="container">
+        <h1 class="assessment-title">Gait Assessment</h1>
+        <p class="assessment-subtitle">Follow the steps to analyze your form</p>
+
+        <div class="progress-steps">
+          <div class="progress-step active" data-step="1">1</div>
+          <div class="progress-line" data-line="1-2"></div>
+          <div class="progress-step inactive" data-step="2">2</div>
+          <div class="progress-line" data-line="2-3"></div>
+          <div class="progress-step inactive" data-step="3">3</div>
+          <div class="progress-line" data-line="3-4"></div>
+          <div class="progress-step inactive" data-step="4">4</div>
+          <div class="progress-line" data-line="4-5"></div>
+          <div class="progress-step inactive" data-step="5">5</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Step 1: Body Measurements -->
+      <div class="form-container" id="step-1">
+        <div class="form-card slide-up">
+          <div class="form-header">
+            <h2 class="form-title">Let's get calibrated</h2>
+            <p class="form-description">We need your measurements to accurately analyze your form.</p>
+          </div>
+
+          <form id="measurements-form">
+            <div class="form-group">
+              <label class="form-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 2v20M2 12h20"></path>
+                </svg>
+                Height
+              </label>
+              <div class="form-input-wrapper">
+                <input type="number" class="form-input" id="height" placeholder="e.g. 70 (inches)" step="0.1" required>
+                <span class="form-unit" id="height-unit">in</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                </svg>
+                Weight
+              </label>
+              <div class="form-input-wrapper">
+                <input type="number" class="form-input" id="weight" placeholder="e.g. 160" step="0.1" required>
+                <span class="form-unit" id="weight-unit">lbs</span>
+              </div>
+            </div>
+
+            <div class="unit-toggle">
+              <button type="button" class="unit-toggle-btn active" data-unit="imperial">Imperial</button>
+              <button type="button" class="unit-toggle-btn" data-unit="metric">Metric</button>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg">
+              Continue
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Step 2: Crutch Specifications + AI Recommendation -->
+      <div class="form-container" id="step-2" style="display: none;">
+        <div class="form-card slide-up">
+          <div class="form-header">
+            <h2 class="form-title">Your Crutch Details</h2>
+            <p class="form-description">Enter your crutch adjustment ranges.</p>
+          </div>
+
+          <form id="crutch-form">
+            <div class="info-box">
+              <div class="info-box-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="16" x2="12" y2="12"></line>
+                  <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                </svg>
+                How to measure
+              </div>
+              <p class="info-box-text">
+                Measure from floor to the lowest and highest adjustment positions on your crutch.
+              </p>
+            </div>
+
+            <div class="form-divider">Grip Height Range</div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Lowest</label>
+                <div class="form-input-wrapper">
+                  <input type="number" class="form-input" id="grip-min" placeholder="e.g. 30" step="0.1" required>
+                  <span class="form-unit crutch-unit">in</span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Highest</label>
+                <div class="form-input-wrapper">
+                  <input type="number" class="form-input" id="grip-max" placeholder="e.g. 37" step="0.1" required>
+                  <span class="form-unit crutch-unit">in</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Number of Grip Holes</label>
+              <div class="form-input-wrapper">
+                <input type="number" class="form-input" id="grip-positions" placeholder="e.g. 8" min="3" max="20" required>
+              </div>
+            </div>
+
+            <div class="form-divider">Overall Length Range</div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Shortest</label>
+                <div class="form-input-wrapper">
+                  <input type="number" class="form-input" id="overall-min" placeholder="e.g. 45" step="0.1" required>
+                  <span class="form-unit crutch-unit">in</span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Longest</label>
+                <div class="form-input-wrapper">
+                  <input type="number" class="form-input" id="overall-max" placeholder="e.g. 54" step="0.1" required>
+                  <span class="form-unit crutch-unit">in</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Number of Overall Positions</label>
+              <div class="form-input-wrapper">
+                <input type="number" class="form-input" id="overall-positions" placeholder="e.g. 6" min="2" max="15" required>
+              </div>
+            </div>
+
+            <div class="step-nav">
+              <button type="button" class="btn btn-secondary btn-lg" id="back-to-step-1">Back</button>
+              <button type="submit" class="btn btn-primary btn-lg">Get Recommendation</button>
+            </div>
+          </form>
+
+          <!-- AI Recommendation (shown after form submit) -->
+          <div id="recommendation-section" style="display: none;">
+            <div class="form-divider">AI Recommendation</div>
+
+            <div class="recommendation-grid">
+              <div class="recommendation-item">
+                <div class="label">Grip Position</div>
+                <div class="value" id="rec-grip-pos">#5</div>
+                <div class="subvalue" id="rec-grip-cm">85.3 cm</div>
+              </div>
+              <div class="recommendation-item">
+                <div class="label">Overall Position</div>
+                <div class="value" id="rec-overall-pos">#4</div>
+                <div class="subvalue" id="rec-overall-cm">129.5 cm</div>
+              </div>
+            </div>
+
+            <div class="info-box" style="margin-top: var(--spacing-4);">
+              <div class="info-box-title" id="rec-confidence">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                High Confidence (95%)
+              </div>
+              <p class="info-box-text">Adjust your crutches to these settings, then continue to calibration.</p>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block btn-lg" id="start-calibration-btn" style="margin-top: var(--spacing-4);">
+              Continue to Calibration
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Calibration with Large Camera -->
+      <div class="step-fullwidth" id="step-3" style="display: none;">
+        <div class="camera-fullwidth">
+          <img id="camera-feed-3" alt="Camera feed" style="display: none;">
+          <div class="camera-overlay" id="calibration-overlay">
+            <div class="camera-message" id="calibration-message">Position yourself 5-7 feet away</div>
+            <div class="visibility-checklist" id="visibility-checklist">
+              <div class="visibility-item">
+                <span class="visibility-dot" id="vis-head"></span>
+                Head
+              </div>
+              <div class="visibility-item">
+                <span class="visibility-dot" id="vis-arms"></span>
+                Arms
+              </div>
+              <div class="visibility-item">
+                <span class="visibility-dot" id="vis-legs"></span>
+                Legs
+              </div>
+              <div class="visibility-item">
+                <span class="visibility-dot" id="vis-distance"></span>
+                Distance
+              </div>
+            </div>
+            <div class="calibration-progress" id="calibration-progress" style="display: none;">
+              <div class="calibration-progress-bar" id="calibration-progress-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 4: Analysis with Feedback -->
+      <div class="step-fullwidth" id="step-4" style="display: none;">
+        <div class="camera-fullwidth">
+          <img id="camera-feed-4" alt="Camera feed">
+
+          <!-- Analysis Metrics Overlay -->
+          <div class="analysis-overlay" id="analysis-metrics">
+            <div class="analysis-metric">
+              <span class="label">R Elbow</span>
+              <span class="value" id="val-elbow-r">--</span>
+            </div>
+            <div class="analysis-metric">
+              <span class="label">L Elbow</span>
+              <span class="value" id="val-elbow-l">--</span>
+            </div>
+            <div class="analysis-metric">
+              <span class="label">R Knee</span>
+              <span class="value" id="val-knee-r">--</span>
+            </div>
+            <div class="analysis-metric">
+              <span class="label">L Knee</span>
+              <span class="value" id="val-knee-l">--</span>
+            </div>
+            <div class="analysis-metric">
+              <span class="label">Trunk Lean</span>
+              <span class="value" id="val-trunk">--</span>
+            </div>
+            <div class="analysis-metric">
+              <span class="label">Step Length</span>
+              <span class="value" id="val-step">--</span>
+            </div>
+          </div>
+
+          <!-- Current Settings Panel -->
+          <div class="settings-panel">
+            <h4>Trial <span id="trial-number">1</span></h4>
+            <div style="margin-bottom: var(--spacing-3);">
+              <div class="settings-value" id="current-grip">Grip #5</div>
+              <div class="settings-cm" id="current-grip-cm">85.3 cm</div>
+            </div>
+            <div>
+              <div class="settings-value" id="current-overall">Overall #4</div>
+              <div class="settings-cm" id="current-overall-cm">129.5 cm</div>
+            </div>
+          </div>
+
+          <!-- Phase Indicator -->
+          <div class="phase-indicator">
+            Phase: <span id="current-phase">Standing</span>
+          </div>
+
+          <!-- Feedback Panel -->
+          <div class="feedback-panel" id="feedback-panel" style="display: none;">
+            <div id="feedback-list"></div>
+          </div>
+        </div>
+
+        <!-- Trial Controls -->
+        <div class="trial-controls">
+          <button class="btn btn-secondary btn-lg" id="adjust-settings-btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            Adjust Settings
+          </button>
+          <button class="btn btn-primary btn-lg" id="finish-btn">
+            Finish Trial
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 5: Feedback & New Recommendations -->
+      <div class="form-container" id="step-5" style="display: none;">
+        <div class="form-card slide-up" style="max-width: 700px;">
+          <div class="form-header">
+            <h2 class="form-title">Trial <span id="feedback-trial-num">1</span> Complete</h2>
+            <p class="form-description">Rate your experience and we'll optimize your settings.</p>
+          </div>
+
+          <!-- Body Load Map Section -->
+          <div class="body-map-section" id="body-map-section">
+            <div class="body-map-header">
+              <div class="body-map-icon">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+                  <circle cx="12" cy="4" r="2"/>
+                  <path d="M15.89 8.11C15.5 7.72 14.83 7 13.53 7h-2.54C8.24 6.99 6 4.75 6 2H4c0 3.16 2.11 5.84 5 6.71V22h2v-6h2v6h2V10.05L18.95 14l1.41-1.41-4.47-4.48z"/>
+                </svg>
+              </div>
+              <h3 class="body-map-title">Body Analysis</h3>
+            </div>
+
+            <div class="body-map-container">
+              <svg class="body-map-svg" viewBox="0 0 200 320" id="body-map-svg">
+                <!-- Head -->
+                <circle id="joint-head" cx="100" cy="30" r="20" fill="#6b7280"/>
+
+                <!-- Neck/Spine -->
+                <line x1="100" y1="50" x2="100" y2="80" stroke="#6b7280" stroke-width="4" stroke-linecap="round"/>
+
+                <!-- Shoulders -->
+                <line id="limb-shoulders" x1="60" y1="80" x2="140" y2="80" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+                <circle id="joint-left-shoulder" cx="60" cy="80" r="8" fill="#22c55e"/>
+                <circle id="joint-right-shoulder" cx="140" cy="80" r="8" fill="#22c55e"/>
+
+                <!-- Trunk/Spine -->
+                <line id="limb-trunk" x1="100" y1="80" x2="100" y2="160" stroke="#6b7280" stroke-width="4" stroke-linecap="round"/>
+
+                <!-- Left Arm -->
+                <line id="limb-left-upper-arm" x1="60" y1="80" x2="40" y2="130" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+                <circle id="joint-left-elbow" cx="40" cy="130" r="8" fill="#22c55e"/>
+                <line id="limb-left-forearm" x1="40" y1="130" x2="30" y2="180" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+                <circle id="joint-left-wrist" cx="30" cy="180" r="6" fill="#22c55e"/>
+
+                <!-- Right Arm -->
+                <line id="limb-right-upper-arm" x1="140" y1="80" x2="160" y2="130" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+                <circle id="joint-right-elbow" cx="160" cy="130" r="8" fill="#22c55e"/>
+                <line id="limb-right-forearm" x1="160" y1="130" x2="170" y2="180" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+                <circle id="joint-right-wrist" cx="170" cy="180" r="6" fill="#22c55e"/>
+
+                <!-- Hips -->
+                <line id="limb-hips" x1="75" y1="160" x2="125" y2="160" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+                <circle id="joint-left-hip" cx="75" cy="160" r="8" fill="#22c55e"/>
+                <circle id="joint-right-hip" cx="125" cy="160" r="8" fill="#22c55e"/>
+
+                <!-- Left Leg -->
+                <line id="limb-left-thigh" x1="75" y1="160" x2="70" y2="230" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+                <circle id="joint-left-knee" cx="70" cy="230" r="8" fill="#22c55e"/>
+                <line id="limb-left-shin" x1="70" y1="230" x2="65" y2="300" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+                <circle id="joint-left-ankle" cx="65" cy="300" r="6" fill="#22c55e"/>
+
+                <!-- Right Leg -->
+                <line id="limb-right-thigh" x1="125" y1="160" x2="130" y2="230" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+                <circle id="joint-right-knee" cx="130" cy="230" r="8" fill="#22c55e"/>
+                <line id="limb-right-shin" x1="130" y1="230" x2="135" y2="300" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+                <circle id="joint-right-ankle" cx="135" cy="300" r="6" fill="#22c55e"/>
+              </svg>
+
+              <div class="body-map-legend">
+                <div class="legend-item">
+                  <span class="legend-dot good"></span>
+                  <span>Good</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-dot warning"></span>
+                  <span>Needs Work</span>
+                </div>
+                <div class="legend-item">
+                  <span class="legend-dot critical"></span>
+                  <span>Issue</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Issues List -->
+            <div class="issues-list" id="issues-list">
+              <div class="issue-item good" id="no-issues-msg" style="display: none;">
+                <div class="issue-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                  </svg>
+                </div>
+                <div class="issue-content">
+                  <span class="issue-title">Great form!</span>
+                  <span class="issue-desc">No significant issues detected during this trial.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trial Summary -->
+          <div class="trial-summary" id="trial-summary">
+            <div class="summary-grid">
+              <div class="summary-item">
+                <span class="summary-label">Settings Used</span>
+                <span class="summary-value">Grip #<span id="summary-grip">5</span>, Overall #<span id="summary-overall">4</span></span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Avg Elbow Angle</span>
+                <span class="summary-value" id="summary-elbow">--</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Avg Trunk Lean</span>
+                <span class="summary-value" id="summary-trunk">--</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Fit Score</span>
+                <span class="summary-value" id="summary-score">--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rating -->
+          <div class="form-group">
+            <label class="form-label">How did this trial feel?</label>
+            <div class="rating-container">
+              <button type="button" class="rating-btn" data-rating="1">1</button>
+              <button type="button" class="rating-btn" data-rating="2">2</button>
+              <button type="button" class="rating-btn" data-rating="3">3</button>
+              <button type="button" class="rating-btn" data-rating="4">4</button>
+              <button type="button" class="rating-btn" data-rating="5">5</button>
+            </div>
+            <div class="rating-labels">
+              <span>Poor</span>
+              <span>Excellent</span>
+            </div>
+          </div>
+
+          <!-- Issues -->
+          <div class="form-group">
+            <label class="form-label">Were there any issues?</label>
+            <div class="issues-container">
+              <label class="issue-checkbox">
+                <input type="checkbox" id="issue-elbow-bent" value="elbow_bent">
+                <span class="checkmark"></span>
+                Elbows felt too bent
+              </label>
+              <label class="issue-checkbox">
+                <input type="checkbox" id="issue-elbow-straight" value="elbow_straight">
+                <span class="checkmark"></span>
+                Elbows felt too straight
+              </label>
+              <label class="issue-checkbox">
+                <input type="checkbox" id="issue-lean" value="trunk_lean">
+                <span class="checkmark"></span>
+                Had to lean forward
+              </label>
+              <label class="issue-checkbox">
+                <input type="checkbox" id="issue-grip-high" value="grip_high">
+                <span class="checkmark"></span>
+                Grip felt too high
+              </label>
+              <label class="issue-checkbox">
+                <input type="checkbox" id="issue-grip-low" value="grip_low">
+                <span class="checkmark"></span>
+                Grip felt too low
+              </label>
+              <label class="issue-checkbox">
+                <input type="checkbox" id="issue-none" value="none">
+                <span class="checkmark"></span>
+                No issues - felt great!
+              </label>
+            </div>
+          </div>
+
+          <!-- AI Recommendation (shown after feedback) -->
+          <div id="new-recommendation" style="display: none;">
+            <div class="form-divider">AI Recommendation</div>
+
+            <div class="recommendation-result" id="rec-result-optimal" style="display: none;">
+              <div class="success-badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                Optimal Fit Found!
+              </div>
+              <p class="rec-message" id="optimal-message">Your current settings are working well.</p>
+            </div>
+
+            <div class="recommendation-result" id="rec-result-adjust" style="display: none;">
+              <div class="adjust-badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M12 1v6m0 6v6m-7-7h6m6 0h6"></path>
+                </svg>
+                Adjustment Suggested
+              </div>
+              <p class="rec-message" id="adjust-reason">Based on your feedback...</p>
+              <div class="new-settings">
+                <div class="new-setting-item">
+                  <span class="setting-label">New Grip Position</span>
+                  <span class="setting-value" id="new-grip-pos">#5</span>
+                  <span class="setting-change" id="new-grip-change"></span>
+                </div>
+                <div class="new-setting-item">
+                  <span class="setting-label">New Overall Position</span>
+                  <span class="setting-value" id="new-overall-pos">#4</span>
+                  <span class="setting-change" id="new-overall-change"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="step-nav" id="feedback-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="submit-feedback-btn">
+              Get Recommendation
+            </button>
+          </div>
+
+          <div class="step-nav" id="post-feedback-actions" style="display: none;">
+            <button type="button" class="btn btn-secondary btn-lg" id="try-new-trial-btn">
+              Try New Settings
+            </button>
+            <button type="button" class="btn btn-primary btn-lg" id="finish-session-btn">
+              Finish Session
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

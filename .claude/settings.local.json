@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(tree:*)",
+      "Bash(python -m py_compile:*)",
+      "Bash(source:*)",
+      "Bash(pip show:*)",
+      "Bash(python:*)",
+      "Bash(pip install:*)",
+      "Bash(chmod:*)",
+      "Bash(python3 -c \"import flask, flask_socketio, cv2, mediapipe, numpy\")",
+      "Bash(jobs)",
+      "Bash(curl -s http://localhost:5001 -o /dev/null -w \"%{http_code}\")",
+      "Bash(find /Users/adrianluna/crutch_gait_analysis -name *.json -o -name *.yaml -o -name *.yml -o -name *.ini -o -name *.cfg)",
+      "Bash(python3 -c \"import sklearn; print\\(sklearn.__version__\\)\")",
+      "Bash(python3 -c \":*)",
+      "Bash(python3 -c \"import flask_socketio; print\\(flask_socketio.__version__\\)\")",
+      "Bash(python3 -m pip show flask-socketio)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(xargs kill:*)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5001)"
+    ]
+  }
+}

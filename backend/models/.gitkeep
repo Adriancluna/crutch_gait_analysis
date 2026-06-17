@@ -1,0 +1,2 @@
+# This directory stores trained ML models
+# Models are not tracked in git (add *.pkl to .gitignore)
